@@ -21,7 +21,7 @@ jobs:
     - name: Checkout Code
       uses: actions/checkout@v4
 
-    # 关键 1：彻底清理预装的无用大组件，腾出 20GB+ 空间
+    # 1. 极致清理预装无用大组件，腾出空间
     - name: Free disk space (Extreme Cleanup)
       run: |
         sudo rm -rf /usr/share/dotnet
@@ -32,7 +32,7 @@ jobs:
         sudo docker system prune -af --volumes
         df -hT /
 
-    # 关键 2：最大化构建空间，并把 Docker 挂载到大空间分区
+    # 2. 最大化构建空间，并把 Docker 挂载到大空间分区
     - name: Maximize build space
       uses: easimon/maximize-build-space@master
       with:
@@ -44,25 +44,18 @@ jobs:
         remove-codeql: 'true'
         build-mount-path: '/var/lib/docker/'
 
-    # 关键 3：把 Docker 数据目录软链接到 /mnt（空间更大）
-    - name: Move Docker to /mnt
-      run: |
-        sudo systemctl stop docker
-        sudo mv /var/lib/docker /mnt/docker
-        sudo ln -s /mnt/docker /var/lib/docker
-        sudo systemctl start docker
-        docker info | grep "Docker Root Dir"
-
     - name: Docker Setup Buildx
       uses: docker/setup-buildx-action@v3
 
+    # 3. 拉取、推送并立刻清理镜像
     - name: Build and push image Aliyun
       run: |
         docker login -u $ALIYUN_REGISTRY_USER -p $ALIYUN_REGISTRY_PASSWORD $ALIYUN_REGISTRY
         
-        # 数据预处理,判断镜像是否重名
         declare -A duplicate_images
         declare -A temp_map
+        
+        # 预处理判断镜像是否重名
         while IFS= read -r line || [ -n "$line" ]; do
             [[ -z "$line" ]] && continue
             if echo "$line" | grep -q '^\s*#'; then continue; fi
@@ -84,7 +77,7 @@ jobs:
             fi       
         done < images.txt
         
-        # 循环拉取、推送并【立刻清理】
+        # 循环拉取、推送并立刻深度清理
         while IFS= read -r line || [ -n "$line" ]; do
             [[ -z "$line" ]] && continue
             if echo "$line" | grep -q '^\s*#'; then continue; fi
@@ -115,7 +108,7 @@ jobs:
             echo "docker push $new_image"
             docker push $new_image
             
-            # 关键 4：每处理完一个镜像，立刻删除源镜像和目标镜像，并深度清理悬空层
+            # 每处理完一个镜像，立刻删除并深度清理悬空层
             echo "🧹 开始清理当前镜像空间..."
             docker rmi -f $image || true
             docker rmi -f $new_image || true
@@ -126,7 +119,7 @@ jobs:
             df -hT /
         done < images.txt
 
-    # 关键 5：最终兜底清理（无论成功失败都执行）
+    # 4. 最终兜底清理（无论成功失败都执行）
     - name: Final cleanup
       if: always()
       run: |
