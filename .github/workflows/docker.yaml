@@ -123,10 +123,3 @@ jobs:
         docker system prune -af --volumes
         docker builder prune -af
         df -hT /
-# 5. 运行容器执行任务
-    - name: Run container task
-      run: |
-        docker run --rm \
-          -e MY_ENV=${{ secrets.MY_ENV }} \
-          your-image-name:latest \
-          python /app/your_script.py
